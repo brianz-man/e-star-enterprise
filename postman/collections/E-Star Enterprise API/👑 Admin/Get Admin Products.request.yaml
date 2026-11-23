@@ -1,0 +1,25 @@
+$kind: http-request
+description: 'Returns a paginated list of all products with admin-level detail. Requires admin role.'
+url: '{{baseUrl}}/admin/products?page=1&limit=20'
+method: GET
+headers:
+  Authorization: 'Bearer {{token}}'
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '20'
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      pm.test('Status 200', () => pm.response.to.have.status(200));
+      pm.test('Has data array', () => pm.expect(res.data).to.be.an('array'));
+      pm.test('Has pagination meta', () => pm.expect(res.meta).to.be.an('object'));
+      if (res.data && res.data.length > 0) {
+        pm.collectionVariables.set('adminProductId', res.data[0].id);
+        console.log('✅ adminProductId saved:', res.data[0].id);
+      }
+    language: text/javascript
+settings: {}
+order: 8000

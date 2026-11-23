@@ -1,0 +1,23 @@
+$kind: http-request
+description: 'Directly sets the stock quantity for a product. Use {{adminProductId}} from Get Admin Products. Requires admin role.'
+url: '{{baseUrl}}/admin/products/{{adminProductId}}/stock'
+method: PUT
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "stockQty": 50
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      pm.test('Status 200', () => pm.response.to.have.status(200));
+      pm.test('Has updated product', () => pm.expect(res.data).to.be.an('object'));
+      pm.test('stockQty updated', () => pm.expect(res.data.stockQty).to.equal(50));
+    language: text/javascript
+settings: {}
+order: 6000

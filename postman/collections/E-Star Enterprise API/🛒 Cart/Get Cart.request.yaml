@@ -1,0 +1,8 @@
+$kind: http-request
+description: Returns the current user's cart with all items.
+url: "{{baseUrl}}/cart"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+settings: {}
+order: 1000

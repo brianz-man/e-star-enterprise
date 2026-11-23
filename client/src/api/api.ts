@@ -3,6 +3,7 @@ import { useAuthStore } from '@/store/auth'
 
 let isRefreshing = false
 let queue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = []
+const apiBaseUrl = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/+$/, '')
 
 const drainQueue = (token: string) => {
   queue.forEach(({ resolve }) => resolve(token))
@@ -14,7 +15,7 @@ const rejectQueue = (err: unknown) => {
 }
 
 export const api: AxiosInstance = axios.create({
-  baseURL: '/api/v1',
+  baseURL: apiBaseUrl,
   withCredentials: true,
   headers: { 'Content-Type': undefined  },
 })
@@ -56,7 +57,7 @@ api.interceptors.response.use(
     isRefreshing = true
     try {
       const { data } = await axios.post<{ success: boolean; accessToken: string }>(
-        '/api/v1/auth/refresh',
+        `${apiBaseUrl}/auth/refresh`,
         {},
         { withCredentials: true },
       )

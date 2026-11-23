@@ -1,0 +1,26 @@
+$kind: http-request
+description: Login with existing account. Auto-saves the accessToken to {{token}}.
+url: "{{baseUrl}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "email": "test@estar.co.ke",
+      "password": "Password123!"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (res.accessToken) {
+        pm.collectionVariables.set('token', res.accessToken);
+        console.log('✅ Token saved');
+      }
+      pm.test('Status 200', () => pm.response.to.have.status(200));
+      pm.test('Has accessToken', () => pm.expect(res.accessToken).to.be.a('string'));
+    language: text/javascript
+settings: {}
+order: 2000

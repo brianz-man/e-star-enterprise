@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/payments/mpesa/callback"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "Body": {
+        "stkCallback": {
+          "MerchantRequestID": "mock-merchant-req-002",
+          "CheckoutRequestID": "REPLACE_WITH_CHECKOUT_REQUEST_ID",
+          "ResultCode": 1032,
+          "ResultDesc": "Request cancelled by user."
+        }
+      }
+    }
+settings: {}
+order: 3000

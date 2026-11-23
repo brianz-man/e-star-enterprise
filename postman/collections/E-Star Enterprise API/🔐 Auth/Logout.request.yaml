@@ -1,0 +1,8 @@
+$kind: http-request
+description: Revokes the refresh token in DB and clears the cookie.
+url: "{{baseUrl}}/auth/logout"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+settings: {}
+order: 5000

@@ -1,0 +1,24 @@
+$kind: http-request
+description: Attempt to pay a SUCCESS order again. Should return 400 ALREADY_PAID — idempotency guard.
+url: "{{baseUrl}}/payments/mpesa/initiate"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "orderId": "{{orderId}}",
+      "phone": "254712345678"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Expect 400 ALREADY_PAID', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().code).to.eql('ALREADY_PAID');
+      });
+    language: text/javascript
+settings: {}
+order: 5000

@@ -1,0 +1,23 @@
+$kind: http-request
+description: 'Updates the status of a specific order (e.g. pending → processing → shipped → delivered). Requires admin role.'
+url: '{{baseUrl}}/admin/orders/{{adminOrderId}}/status'
+method: PUT
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "processing"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      pm.test('Status 200', () => pm.response.to.have.status(200));
+      pm.test('Has updated order', () => pm.expect(res.data).to.be.an('object'));
+      pm.test('Status updated', () => pm.expect(res.data.status).to.equal('processing'));
+    language: text/javascript
+settings: {}
+order: 3000

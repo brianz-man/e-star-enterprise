@@ -1,0 +1,38 @@
+$kind: http-request
+description: Simulates a successful Safaricom callback. Update CheckoutRequestID to the value returned from the Initiate call. Order status should change to CONFIRMED.
+url: "{{baseUrl}}/payments/mpesa/callback"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "Body": {
+        "stkCallback": {
+          "MerchantRequestID": "mock-merchant-req-001",
+          "CheckoutRequestID": "ws_CO_TEST_{{$timestamp}}",
+          "ResultCode": 0,
+          "ResultDesc": "The service request is processed successfully.",
+          "CallbackMetadata": {
+            "Item": [
+              { "Name": "Amount", "Value": 1500 },
+              { "Name": "MpesaReceiptNumber", "Value": "PGH57WLKOP" },
+              { "Name": "Balance" },
+              { "Name": "TransactionDate", "Value": 20240528143022 },
+              { "Name": "PhoneNumber", "Value": 254712345678 }
+            ]
+          }
+        }
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status 200', () => pm.response.to.have.status(200));
+      pm.test('ResultCode 0', () => {
+        pm.expect(pm.response.json().ResultCode).to.eql(0);
+      });
+    language: text/javascript
+settings: {}
+order: 2000

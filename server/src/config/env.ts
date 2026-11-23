@@ -7,6 +7,24 @@ const required = (key: string): string => {
   return value;
 };
 
+const isProduction = process.env.NODE_ENV === "production";
+
+const cookieSameSite = (): "strict" | "lax" | "none" => {
+  const value = process.env.COOKIE_SAME_SITE || (isProduction ? "none" : "strict");
+  if (value !== "strict" && value !== "lax" && value !== "none")
+    throw new Error("COOKIE_SAME_SITE must be strict, lax, or none");
+  return value;
+};
+
+/** In production the callback token is mandatory and must be long enough to resist guessing. */
+const callbackToken = (): string => {
+  if (!isProduction) return process.env.MPESA_CALLBACK_TOKEN || "";
+  const token = required("MPESA_CALLBACK_TOKEN");
+  if (token.length < 24)
+    throw new Error("MPESA_CALLBACK_TOKEN must be at least 24 characters in production");
+  return token;
+};
+
 export const env = {
   port: parseInt(process.env.PORT || "5000", 10),
   nodeEnv: process.env.NODE_ENV || "development",
@@ -25,7 +43,7 @@ export const env = {
   cookie: {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "strict" as const,
+    sameSite: cookieSameSite(),
     maxAge: parseInt(process.env.JWT_REFRESH_TTL_MS || "604800000", 10),
   },
 
@@ -44,6 +62,16 @@ export const env = {
     passkey: required("MPESA_PASSKEY"),
     env: (process.env.MPESA_ENV || "sandbox") as "sandbox" | "production",
     apiBaseUrl: required("API_BASE_URL"),
+    callbackToken: callbackToken(),
+    callbackIps: (process.env.MPESA_CALLBACK_IPS || "")
+      .split(",")
+      .map((ip) => ip.trim())
+      .filter(Boolean),
+  },
+
+  jobs: {
+    reconcilerEnabled: process.env.RECONCILER_ENABLED !== "false",
+    orderExpiryMinutes: parseInt(process.env.ORDER_EXPIRY_MINUTES || "30", 10),
   },
 
   africasTalking: {

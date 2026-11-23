@@ -1,6 +1,7 @@
 import axios from "axios";
 import { format } from "date-fns";
 import { env } from "../config/env";
+import { chargeAmount } from "../utils/chargeAmount";
 
 const BASE_URL =
   env.mpesa.env === "production"
@@ -16,7 +17,7 @@ let tokenExpiryTime: number = 0; // Epoch timestamp in ms
 // Dedupes concurrent token fetches. Node is single-threaded but not
 // single-request-at-a-time: if two checkouts land in the same tick while
 // the cache is empty/expired, both would otherwise see `cachedToken` as
-// null and both fire a fresh OAuth request — doubling load on Safaricom's
+// null and both fire a fresh OAuth request ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â doubling load on Safaricom's
 // auth endpoint at exactly the moment traffic (and WAF sensitivity) is
 // highest. Every caller during a refresh awaits this same promise instead.
 let pendingTokenRequest: Promise<string> | null = null;
@@ -63,35 +64,43 @@ const describeMpesaError = (err: any): string => {
 };
 
 // ---------------------------------------------------------
-// PRODUCTION FIXED: getAccessToken with Cache Strategy
+// PRODUCTION FIXED: getAccessToken with Cache + Deduplication
 // ---------------------------------------------------------
 const getAccessToken = async (): Promise<string> => {
   const now = Date.now();
-  
+
   // If we have a valid token that isn't expiring in the next 2 minutes, reuse it
   if (cachedToken && tokenExpiryTime > now + 120_000) {
     return cachedToken;
   }
 
-  const credentials = Buffer.from(
-    `${env.mpesa.consumerKey}:${env.mpesa.consumerSecret}`,
-  ).toString("base64");
+  // Deduplicate concurrent token fetches: every caller during a refresh
+  // awaits this same promise instead of firing duplicate OAuth requests.
+  if (pendingTokenRequest) return pendingTokenRequest;
 
-  try {
-    const { data } = await daraja.get(
-      `${BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
-      { headers: { Authorization: `Basic ${credentials}` } },
-    );
-    
-    // Save token and parse expiry (typically 3600 seconds, convert to ms)
-    cachedToken = data.access_token as string;
-    const expiresInSeconds = parseInt(data.expires_in, 10) || 3600;
-    tokenExpiryTime = now + expiresInSeconds * 1000;
+  pendingTokenRequest = (async () => {
+    const credentials = Buffer.from(
+      `${env.mpesa.consumerKey}:${env.mpesa.consumerSecret}`,
+    ).toString("base64");
 
-    return cachedToken;
-  } catch (err: any) {
-    throw new Error(`M-Pesa auth failed: ${describeMpesaError(err)}`);
-  }
+    try {
+      const { data } = await daraja.get(
+        `${BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
+        { headers: { Authorization: `Basic ${credentials}` } },
+      );
+
+      cachedToken = data.access_token as string;
+      const expiresInSeconds = parseInt(data.expires_in, 10) || 3600;
+      tokenExpiryTime = now + expiresInSeconds * 1000;
+      return cachedToken;
+    } catch (err: any) {
+      throw new Error(`M-Pesa auth failed: ${describeMpesaError(err)}`);
+    } finally {
+      pendingTokenRequest = null;
+    }
+  })();
+
+  return pendingTokenRequest;
 };
 
 export interface STKPushParams {
@@ -109,14 +118,50 @@ export interface STKPushResult {
   customerMessage: string;
 }
 
-export const initiateSTKPush = async (
-  params: STKPushParams,
-): Promise<STKPushResult> => {
+const stkAuth = async () => {
   const token = await getAccessToken();
   const timestamp = format(new Date(), "yyyyMMddHHmmss");
   const password = Buffer.from(
     `${env.mpesa.shortcode}${env.mpesa.passkey}${timestamp}`,
   ).toString("base64");
+  return { token, timestamp, password };
+};
+
+export type StkQueryOutcome = "PAID" | "NOT_PAID" | "UNKNOWN";
+
+/**
+ * Ask Daraja directly whether an STK request was paid. Used to verify
+ * callbacks (which anyone could forge) and to reconcile lost ones.
+ * UNKNOWN covers "still processing", rate limits and network errors:
+ * callers must not treat it as either paid or unpaid.
+ */
+export const queryStkStatus = async (
+  checkoutRequestId: string,
+): Promise<StkQueryOutcome> => {
+  try {
+    const { token, timestamp, password } = await stkAuth();
+    const { data } = await daraja.post(
+      `${BASE_URL}/mpesa/stkpushquery/v1/query`,
+      {
+        BusinessShortCode: env.mpesa.shortcode,
+        Password: password,
+        Timestamp: timestamp,
+        CheckoutRequestID: checkoutRequestId,
+      },
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    const code = String(data?.ResultCode ?? "");
+    if (code === "") return "UNKNOWN";
+    return code === "0" ? "PAID" : "NOT_PAID";
+  } catch {
+    return "UNKNOWN";
+  }
+};
+
+export const initiateSTKPush = async (
+  params: STKPushParams,
+): Promise<STKPushResult> => {
+  const { token, timestamp, password } = await stkAuth();
 
   const phone = params.phone;
 
@@ -129,7 +174,7 @@ export const initiateSTKPush = async (
         Password: password,
         Timestamp: timestamp,
         TransactionType: "CustomerPayBillOnline", // Ensure this matches your shortcode profile (PayBill vs Till)
-        Amount: Math.ceil(params.amount),
+        Amount: chargeAmount(params.amount),
         PartyA: phone,
         PartyB: env.mpesa.shortcode,
         PhoneNumber: phone,

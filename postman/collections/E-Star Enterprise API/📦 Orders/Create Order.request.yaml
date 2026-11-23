@@ -1,0 +1,33 @@
+$kind: http-request
+description: Creates an order from the current cart. Decrements stock. Auto-saves orderId to {{orderId}}.
+url: "{{baseUrl}}/orders"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "deliveryAddress": {
+        "firstName": "Test",
+        "lastName": "User",
+        "phone": "0712345678",
+        "county": "Nairobi",
+        "town": "Westlands",
+        "street": "Waiyaki Way"
+      },
+      "notes": "Leave at the gate"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      pm.test('Status 201', () => pm.response.to.have.status(201));
+      if (res.data && res.data.id) {
+        pm.collectionVariables.set('orderId', res.data.id);
+        console.log('✅ orderId saved:', res.data.id);
+      }
+    language: text/javascript
+settings: {}
+order: 1000

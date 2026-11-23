@@ -1,0 +1,8 @@
+$kind: http-request
+description: Returns the currently authenticated user's profile.
+url: "{{baseUrl}}/auth/me"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+settings: {}
+order: 3000

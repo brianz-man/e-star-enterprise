@@ -12,6 +12,10 @@ import { errorHandler, notFoundHandler } from "./middlewares/errorHandler";
 import { requestLogger } from "./middlewares/requestLogger";
 import { requestId } from "./middlewares/requestId";
 import logger from "./utils/logger";
+import {
+  startPaymentReconciler,
+  stopPaymentReconciler,
+} from "./jobs/paymentReconciler";
 
 import authRoutes from "./routes/auth.routes";
 import cartRoutes from "./routes/cart.routes";
@@ -41,6 +45,14 @@ app.use(
     credentials: true,
   }),
 );
+app.use((req, res, next) => {
+  const origin = req.get("Origin");
+  if (origin && !env.clientUrl.includes(origin)) {
+    res.status(403).json({ success: false, error: "Origin not allowed" });
+    return;
+  }
+  next();
+});
 app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -123,12 +135,15 @@ const start = async () => {
     logger.info({ port: env.port, env: env.nodeEnv }, "E-Star API started");
   });
 
+  if (env.jobs.reconcilerEnabled) startPaymentReconciler();
+
   // Graceful shutdown: containers/orchestrators (Docker, ECS, Kubernetes)
   // send SIGTERM before force-killing a process on redeploy or scale-down.
   // Without handling it, in-flight requests get dropped mid-response and the
   // Postgres connection is torn down uncleanly instead of released properly.
   const shutdown = (signal: string) => {
     logger.info({ signal }, "Shutting down gracefully");
+    stopPaymentReconciler();
     server.close(async () => {
       await disconnectDB();
       logger.info("Shutdown complete");

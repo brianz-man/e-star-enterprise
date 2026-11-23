@@ -42,17 +42,24 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
 
   const order = await createOrderWithRetry(async (orderNumber) => {
     return prisma.$transaction(async (tx) => {
-      // Re-check stock inside transaction to prevent race conditions
+      // Reserve stock with a guarded decrement. The WHERE clause takes the
+      // row lock and re-checks stock in one statement, so concurrent orders
+      // cannot both succeed and drive stockQty negative. Any failure throws
+      // and rolls back every earlier decrement in this transaction.
       for (const item of cart.items) {
-        const fresh = await tx.product.findUnique({
-          where: { id: item.productId },
-          select: { stockQty: true, isActive: true, isDeleted: true },
+        const reserved = await tx.product.updateMany({
+          where: {
+            id: item.productId,
+            isActive: true,
+            isDeleted: false,
+            stockQty: { gte: item.quantity },
+          },
+          data: { stockQty: { decrement: item.quantity } },
         });
-        if (!fresh || !fresh.isActive || fresh.isDeleted)
-          throw ApiError.badRequest(`Product no longer available`);
-        if (fresh.stockQty < item.quantity)
+        if (reserved.count !== 1)
           throw ApiError.badRequest(
-            `Insufficient stock. Only ${fresh.stockQty} left.`,
+            `Insufficient stock for "${item.product.name}". Please review your cart.`,
+            "INSUFFICIENT_STOCK",
           );
       }
 
@@ -79,14 +86,6 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
         },
         include: { items: true },
       });
-
-      // Decrement stock atomically
-      for (const item of cart.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stockQty: { decrement: item.quantity } },
-        });
-      }
 
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
