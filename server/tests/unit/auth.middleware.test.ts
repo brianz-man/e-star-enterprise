@@ -23,10 +23,19 @@ vi.mock("../../src/config/env", () => ({
   },
 }));
 
+vi.mock("../../src/config/db", () => ({
+  prisma: {
+    user: {
+      findUnique: vi.fn(),
+    },
+  },
+}));
+
 import {
   authenticate,
   requireAdmin,
 } from "../../src/middlewares/auth.middleware";
+import { prisma } from "../../src/config/db";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -51,62 +60,88 @@ const next = vi.fn() as unknown as NextFunction;
 // ─── authenticate ─────────────────────────────────────────────────────────────
 
 describe("authenticate", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: "u1",
+      email: "a@e-star.co.ke",
+      role: "CUSTOMER",
+      isActive: true,
+      isDeleted: false,
+    } as never);
+  });
 
-  it("sets req.user and calls next() for a valid Bearer token", () => {
+  it("sets req.user and calls next() for a valid Bearer token", async () => {
     const payload = { userId: "u1", email: "a@e-star.co.ke", role: "CUSTOMER" };
     const req = mockReq({
       headers: { authorization: `Bearer ${makeToken(payload)}` },
     });
-    authenticate(req, mockRes(), next);
+    await authenticate(req, mockRes(), next);
     expect(next).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledWith(); // no error arg
     expect((req as any).user).toMatchObject(payload);
   });
 
-  it("calls next(ApiError 401) when Authorization header is missing", () => {
+  it("rejects a valid token when the account is inactive", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: "u1",
+      email: "a@e-star.co.ke",
+      role: "CUSTOMER",
+      isActive: false,
+      isDeleted: false,
+    } as never);
+    const req = mockReq({
+      headers: { authorization: `Bearer ${makeToken({ userId: "u1" })}` },
+    });
+
+    await authenticate(req, mockRes(), next);
+
+    expect((next as any).mock.calls[0][0]?.statusCode).toBe(401);
+  });
+
+  it("calls next(ApiError 401) when Authorization header is missing", async () => {
     const req = mockReq();
-    authenticate(req, mockRes(), next);
+    await authenticate(req, mockRes(), next);
     expect(next).toHaveBeenCalledOnce();
     const err = (next as any).mock.calls[0][0];
     expect(err?.statusCode).toBe(401);
   });
 
-  it("calls next(ApiError 401) when scheme is not Bearer", () => {
+  it("calls next(ApiError 401) when scheme is not Bearer", async () => {
     const req = mockReq({
       headers: { authorization: `Token ${makeToken({ userId: "u" })}` },
     });
-    authenticate(req, mockRes(), next);
+    await authenticate(req, mockRes(), next);
     const err = (next as any).mock.calls[0][0];
     expect(err?.statusCode).toBe(401);
   });
 
-  it("calls next(ApiError 401) for a tampered token", () => {
+  it("calls next(ApiError 401) for a tampered token", async () => {
     const req = mockReq({
       headers: { authorization: "Bearer not.a.real.token" },
     });
-    authenticate(req, mockRes(), next);
+    await authenticate(req, mockRes(), next);
     const err = (next as any).mock.calls[0][0];
     expect(err?.statusCode).toBe(401);
     expect(err?.message).toMatch(/Invalid or expired/);
   });
 
-  it("calls next(ApiError 401) for a token signed with the wrong secret", () => {
+  it("calls next(ApiError 401) for a token signed with the wrong secret", async () => {
     const token = makeToken(
       { userId: "u", email: "x@y.com", role: "ADMIN" },
       "wrong-secret",
     );
     const req = mockReq({ headers: { authorization: `Bearer ${token}` } });
-    authenticate(req, mockRes(), next);
+    await authenticate(req, mockRes(), next);
     expect((next as any).mock.calls[0][0]?.statusCode).toBe(401);
   });
 
-  it("calls next(ApiError 401) for an expired token", () => {
+  it("calls next(ApiError 401) for an expired token", async () => {
     const token = jwt.sign({ userId: "u", role: "CUSTOMER" }, TEST_SECRET, {
       expiresIn: "0s",
     });
     const req = mockReq({ headers: { authorization: `Bearer ${token}` } });
-    authenticate(req, mockRes(), next);
+    await authenticate(req, mockRes(), next);
     expect((next as any).mock.calls[0][0]?.statusCode).toBe(401);
   });
 });

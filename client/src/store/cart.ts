@@ -48,38 +48,39 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   addItem: async (productId, quantity = 1) => {
     set({ isLoading: true })
-    try   { set({ cart: await cartApi.add(productId, quantity), isOpen: true }) }
-    catch (e) {
-      throw e // Let component handle the error with toast
+    try {
+      set({ cart: await cartApi.add(productId, quantity), isOpen: true })
+    } finally {
+      set({ isLoading: false })
     }
-    finally { set({ isLoading: false }) }
   },
 
   updateQuantity: async (itemId, quantity) => {
     set({ isLoading: true })
-    try   { set({ cart: await cartApi.update(itemId, quantity) }) }
-    catch (e) {
-      throw e
+    try {
+      set({ cart: await cartApi.update(itemId, quantity) })
+    } finally {
+      set({ isLoading: false })
     }
-    finally { set({ isLoading: false }) }
   },
 
   removeItem: async (itemId) => {
     set({ isLoading: true })
-    try   { set({ cart: await cartApi.remove(itemId) }) }
-    catch (e) {
-      throw e
+    try {
+      set({ cart: await cartApi.remove(itemId) })
+    } finally {
+      set({ isLoading: false })
     }
-    finally { set({ isLoading: false }) }
   },
 
   clearCart: async () => {
     set({ isLoading: true })
-    try   { await cartApi.clear(); set({ cart: null }) }
-    catch (e) {
-      throw e
+    try {
+      await cartApi.clear()
+      set({ cart: null })
+    } finally {
+      set({ isLoading: false })
     }
-    finally { set({ isLoading: false }) }
   },
 
   resetCart: () => set({ cart: null, isOpen: false }),

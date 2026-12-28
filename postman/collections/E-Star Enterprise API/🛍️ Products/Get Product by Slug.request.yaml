@@ -1,6 +1,0 @@
-$kind: http-request
-description: Replace the slug with one from your seeded data.
-url: "{{baseUrl}}/products/hp-302-black-ink-cartridge"
-method: GET
-settings: {}
-order: 2000

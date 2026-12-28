@@ -4,9 +4,8 @@ import cors from "cors";
 import helmet from "helmet";
 import compression from "compression";
 import cookieParser from "cookie-parser";
-import rateLimit from "express-rate-limit";
-
 import { env } from "./config/env";
+import { authLimiter, globalLimiter } from "./middlewares/rateLimits";
 import { connectDB, disconnectDB } from "./config/db";
 import { errorHandler, notFoundHandler } from "./middlewares/errorHandler";
 import { requestLogger } from "./middlewares/requestLogger";
@@ -35,9 +34,18 @@ const app = express();
 // SSL-terminating proxies. `1` trusts exactly one hop; raise it if you sit
 // behind more than one proxy layer.
 if (env.isProd) app.set("trust proxy", 1);
+app.disable("x-powered-by");
 
 // ── Security ──────────────────────────────────────────────────────────────────
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    hsts: env.isProd,
+    referrerPolicy: { policy: "no-referrer" },
+  }),
+);
 app.use(compression());
 app.use(
   cors({
@@ -53,45 +61,15 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    // 100 req/15min was shared across every route in the app (product
-    // browsing, categories, cart reads/writes, image loads, etc.), so a
-    // single normal browsing session — especially in dev with React
-    // StrictMode double-invoking effects — exhausted it almost immediately
-    // and produced 429s on routine actions like updating cart quantity.
-    // This only guards against abusive traffic; day-to-day usage shouldn't
-    // come close to it.
-    max: 600,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      success: false,
-      error: "Too many requests, please try again later.",
-    },
-  }),
-);
-
-// Stricter rate limit for auth endpoints
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    error: "Too many auth attempts, please try again later.",
-  },
-});
+app.use(globalLimiter);
 
 // ── Logging ───────────────────────────────────────────────────────────────────
 app.use(requestId);
 app.use(requestLogger);
 
 // ── Body parsing ──────────────────────────────────────────────────────────────
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "200kb" }));
+app.use(express.urlencoded({ extended: false, limit: "200kb" }));
 app.use(cookieParser());
 
 // ── Health checks ─────────────────────────────────────────────────────────────

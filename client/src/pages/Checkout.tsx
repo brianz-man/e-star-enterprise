@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate }   from 'react-router-dom'
-import { useForm }       from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver }   from '@hookform/resolvers/zod'
 import { z }             from 'zod'
 import { MapPin, Smartphone, CheckCircle, Loader2, ShoppingBag } from 'lucide-react'
@@ -35,15 +35,15 @@ export default function Checkout() {
   const nav       = useNavigate()
   const [step, setStep]     = useState<Step>('address')
   const [order, setOrder]   = useState<Order | null>(null)
-  const [mpPhone, setMpPhone] = useState(user?.phone ?? '')
   const [creating, setCreating] = useState(false)
   const [paying,   setPaying]   = useState(false)
   const [polling,  setPolling]  = useState(false)
 
-  const { register, handleSubmit, formState: { errors }, setValue } = useForm<Form>({
+  const { register, handleSubmit, formState: { errors }, setValue, control } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { firstName: user?.firstName, lastName: user?.lastName, phone: user?.phone ?? '' },
   })
+  const mpPhone = useWatch({ control, name: 'phone' }) ?? ''
 
   useEffect(() => {
     if (step === 'address' && (!cart || cart.items.length === 0)) nav('/')
@@ -52,7 +52,7 @@ export default function Checkout() {
   useEffect(() => {
     if (user?.firstName) setValue('firstName', user.firstName)
     if (user?.lastName)  setValue('lastName',  user.lastName)
-    if (user?.phone)     { setValue('phone', user.phone); setMpPhone(user.phone) }
+    if (user?.phone)     setValue('phone', user.phone)
   }, [user, setValue])
 
   // Poll payment status
@@ -175,7 +175,7 @@ export default function Checkout() {
                     <p className="text-sm text-green-700">Total: <strong>{kes(order?.totalAmount ?? 0)}</strong></p>
                   </div>
                   <Input label="M-Pesa phone number" type="tel" placeholder="0712 345 678"
-                    value={mpPhone} onChange={e => setMpPhone(e.target.value)}
+                    value={mpPhone} onChange={e => setValue('phone', e.target.value)}
                     hint="An STK Push prompt will be sent to this number" />
                   {polling && (
                     <div className="flex items-center gap-3 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 text-sm text-blue-700">

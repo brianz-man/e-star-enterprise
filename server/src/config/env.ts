@@ -16,6 +16,34 @@ const cookieSameSite = (): "strict" | "lax" | "none" => {
   return value;
 };
 
+const looksWeak = (value: string): boolean =>
+  value.length < 32 || /change-me|placeholder|example|password|secret123/i.test(value);
+
+/** Fail closed before the process accepts traffic with guessable secrets. */
+const assertProductionSecrets = (): void => {
+  if (!isProduction) return;
+  const jwtSecret = required("JWT_SECRET");
+  const refreshSecret = required("JWT_REFRESH_SECRET");
+  if (looksWeak(jwtSecret) || looksWeak(refreshSecret)) {
+    throw new Error("JWT secrets must be random and at least 32 characters in production");
+  }
+  if (jwtSecret === refreshSecret) {
+    throw new Error("JWT_SECRET and JWT_REFRESH_SECRET must be different");
+  }
+  const rounds = parseInt(process.env.BCRYPT_ROUNDS || "12", 10);
+  if (!Number.isInteger(rounds) || rounds < 12) {
+    throw new Error("BCRYPT_ROUNDS must be at least 12 in production");
+  }
+  if (process.env.PRISMA_QUERY_LOG === "true") {
+    throw new Error("PRISMA_QUERY_LOG must be off in production");
+  }
+  if ((process.env.DATABASE_URL || "").includes("localhost")) {
+    throw new Error("DATABASE_URL must not point at localhost in production");
+  }
+};
+
+assertProductionSecrets();
+
 /** In production the callback token is mandatory and must be long enough to resist guessing. */
 const callbackToken = (): string => {
   if (!isProduction) return process.env.MPESA_CALLBACK_TOKEN || "";
@@ -31,6 +59,8 @@ export const env = {
   clientUrl: (process.env.CLIENT_URL || "http://localhost:5173").split(",").map(url => url.trim()),
   isDev: process.env.NODE_ENV !== "production",
   isProd: process.env.NODE_ENV === "production",
+  /** Query logs include bound values. Off unless explicitly enabled outside production. */
+  prismaQueryLog: !isProduction && process.env.PRISMA_QUERY_LOG === "true",
 
   jwt: {
     secret: required("JWT_SECRET"),
@@ -42,12 +72,16 @@ export const env = {
 
   cookie: {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isProduction || cookieSameSite() === "none",
     sameSite: cookieSameSite(),
+    path: "/",
     maxAge: parseInt(process.env.JWT_REFRESH_TTL_MS || "604800000", 10),
   },
 
-  bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS || "12", 10),
+  bcryptRounds: Math.max(
+    isProduction ? 12 : 1,
+    parseInt(process.env.BCRYPT_ROUNDS || "12", 10) || 12,
+  ),
 
   cloudinary: {
     cloudName: required("CLOUDINARY_CLOUD_NAME"),

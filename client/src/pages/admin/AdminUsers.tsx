@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { adminApi } from '@/api/admin'
 import { Spinner } from '@/components/common/Spinner'
 import { fmtDate } from '@/utils/formatDate'
@@ -6,25 +6,32 @@ import type { AdminUser } from '@/types'
 import toast from 'react-hot-toast'
 
 export default function AdminUsers() {
-  const [users, setUsers] = useState<AdminUser[]>([])
   const [page, setPage] = useState(1)
-  const [pages, setPages] = useState(1)
-  const [busy, setBusy] = useState(true)
+  const [retry, setRetry] = useState(0)
+  const requestKey = JSON.stringify([page, retry])
+  const [result, setResult] = useState<
+    | { key: string; status: 'success'; users: AdminUser[]; pages: number }
+    | { key: string; status: 'error' }
+    | null
+  >(null)
+  const currentResult = result?.key === requestKey ? result : null
+  const busy = currentResult === null
+  const users = currentResult?.status === 'success' ? currentResult.users : []
+  const pages = currentResult?.status === 'success' ? currentResult.pages : 1
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    try {
-      const r = await adminApi.users({ page, limit: 20 })
-      setUsers(r.data)
-      setPages(r.meta?.pages ?? 1)
-    } catch {
-      toast.error('Failed to load customers')
-    } finally {
-      setBusy(false)
-    }
-  }, [page])
-
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let active = true
+    adminApi.users({ page, limit: 20 })
+      .then(r => {
+        if (active) setResult({ key: requestKey, status: 'success', users: r.data, pages: r.meta?.pages ?? 1 })
+      })
+      .catch(() => {
+        if (!active) return
+        setResult({ key: requestKey, status: 'error' })
+        toast.error('Failed to load customers')
+      })
+    return () => { active = false }
+  }, [requestKey, page])
 
   return (
     <div className="space-y-4">
@@ -36,7 +43,12 @@ export default function AdminUsers() {
       <div className="card overflow-hidden">
         {busy
           ? <div className="flex justify-center py-20"><Spinner size="lg" /></div>
-          : <>
+          : currentResult?.status === 'error'
+            ? <div className="py-12 text-center">
+                <p className="text-sm text-gray-500">Customers could not be loaded.</p>
+                <button onClick={() => setRetry(value => value + 1)} className="btn btn-secondary btn-sm mt-4">Retry</button>
+              </div>
+            : <>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 border-b border-gray-100">

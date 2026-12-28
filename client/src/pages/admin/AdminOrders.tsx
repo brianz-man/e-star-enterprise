@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { adminApi } from '@/api/admin'
 import { OrderBadge } from '@/components/common/OrderBadge'
 import { PaymentBadge } from '@/components/common/PaymentBadge'
@@ -12,34 +12,41 @@ const ALL_STATUSES: (OrderStatus | '')[] = ['', 'PENDING', 'CONFIRMED', 'PROCESS
 const EDIT_STATUSES: OrderStatus[] = ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED']
 
 export default function AdminOrders() {
-  const [orders, setOrders] = useState<AdminOrder[]>([])
   const [page, setPage] = useState(1)
-  const [pages, setPages] = useState(1)
   const [status, setStatus] = useState<OrderStatus | ''>('')
-  const [busy, setBusy] = useState(true)
+  const [retry, setRetry] = useState(0)
+  const requestKey = JSON.stringify([page, status, retry])
+  const [result, setResult] = useState<
+    | { key: string; status: 'success'; orders: AdminOrder[]; pages: number }
+    | { key: string; status: 'error' }
+    | null
+  >(null)
+  const currentResult = result?.key === requestKey ? result : null
+  const busy = currentResult === null
+  const orders = currentResult?.status === 'success' ? currentResult.orders : []
+  const pages = currentResult?.status === 'success' ? currentResult.pages : 1
   const [updating, setUpdating] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    try {
-      const r = await adminApi.orders({ page, limit: 15, status: status || undefined })
-      setOrders(r.data)
-      setPages(r.meta?.pages ?? 1)
-    } catch {
-      toast.error('Failed to load orders')
-    } finally {
-      setBusy(false)
-    }
-  }, [page, status])
-
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let active = true
+    adminApi.orders({ page, limit: 15, status: status || undefined })
+      .then(r => {
+        if (active) setResult({ key: requestKey, status: 'success', orders: r.data, pages: r.meta?.pages ?? 1 })
+      })
+      .catch(() => {
+        if (!active) return
+        setResult({ key: requestKey, status: 'error' })
+        toast.error('Failed to load orders')
+      })
+    return () => { active = false }
+  }, [requestKey, page, status])
 
   const updateStatus = async (orderId: string, next: OrderStatus) => {
     setUpdating(orderId)
     try {
       await adminApi.updateOrderStatus(orderId, next)
       toast.success('Status updated')
-      load()
+      setRetry(value => value + 1)
     } catch {
       toast.error('Failed to update status')
     } finally {
@@ -65,7 +72,12 @@ export default function AdminOrders() {
       <div className="card overflow-hidden">
         {busy
           ? <div className="flex justify-center py-20"><Spinner size="lg" /></div>
-          : <>
+          : currentResult?.status === 'error'
+            ? <div className="py-12 text-center">
+                <p className="text-sm text-gray-500">Orders could not be loaded.</p>
+                <button onClick={() => setRetry(value => value + 1)} className="btn btn-secondary btn-sm mt-4">Retry</button>
+              </div>
+            : <>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 border-b border-gray-100">

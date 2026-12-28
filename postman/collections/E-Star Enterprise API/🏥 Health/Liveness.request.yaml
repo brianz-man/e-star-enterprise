@@ -1,6 +1,0 @@
-$kind: http-request
-description: Basic liveness check — should always return 200.
-url: http://localhost:5000/health
-method: GET
-settings: {}
-order: 1000

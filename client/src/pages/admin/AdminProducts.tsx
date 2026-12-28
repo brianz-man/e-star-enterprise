@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { adminApi } from '@/api/admin'
@@ -16,23 +16,41 @@ interface PaginationMeta {
 }
 
 export default function AdminProducts() {
-  const [products, setProducts] = useState<Product[]>([])
-  const [meta, setMeta] = useState<PaginationMeta>({ total: 0, page: 1, pages: 0 })
-  const [busy, setBusy] = useState(true)
+  const [page, setPage] = useState(1)
+  const [refresh, setRefresh] = useState(0)
+  const requestKey = JSON.stringify([page, refresh])
+  const [result, setResult] = useState<
+    | { key: string; status: 'success'; products: Product[]; meta: PaginationMeta }
+    | { key: string; status: 'error' }
+    | null
+  >(null)
+  const currentResult = result?.key === requestKey ? result : null
+  const busy = currentResult === null
+  const products = currentResult?.status === 'success' ? currentResult.products : []
+  const meta = currentResult?.status === 'success'
+    ? currentResult.meta
+    : { total: 0, page, pages: 0 }
   const [deleting, setDeleting] = useState<string | null>(null)
 
-  const load = useCallback((page = 1) => {
-    setBusy(true)
+  useEffect(() => {
+    let active = true
     adminApi.products(page)
       .then(res => {
-        setProducts(res.data)
-        setMeta(res.meta ?? { total: res.data.length, page, pages: 1 })
+        if (!active) return
+        setResult({
+          key: requestKey,
+          status: 'success',
+          products: res.data,
+          meta: res.meta ?? { total: res.data.length, page, pages: 1 },
+        })
       })
-      .catch(() => toast.error('Failed to load products'))
-      .finally(() => setBusy(false))
-  }, [])
-
-  useEffect(() => { load(1) }, [load])
+      .catch(() => {
+        if (!active) return
+        setResult({ key: requestKey, status: 'error' })
+        toast.error('Failed to load products')
+      })
+    return () => { active = false }
+  }, [page, requestKey])
 
   const deactivate = async (id: string, name: string) => {
     if (!confirm(`Deactivate "${name}"? It will be hidden from the store.`)) return
@@ -40,7 +58,7 @@ export default function AdminProducts() {
     try {
       await productsApi.remove(id)
       toast.success('Product deactivated')
-      load(meta.page)
+      setRefresh(value => value + 1)
     } catch {
       toast.error('Failed to deactivate product')
     } finally {
@@ -61,7 +79,12 @@ export default function AdminProducts() {
       <div className="card overflow-hidden">
         {busy
           ? <div className="flex justify-center py-20"><Spinner size="lg" /></div>
-          : <div className="overflow-x-auto">
+          : currentResult?.status === 'error'
+            ? <div className="py-12 text-center">
+                <p className="text-sm text-gray-500">Products could not be loaded.</p>
+                <button onClick={() => setRefresh(value => value + 1)} className="btn btn-secondary btn-sm mt-4">Retry</button>
+              </div>
+            : <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
@@ -132,7 +155,7 @@ export default function AdminProducts() {
                   </div>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => load(meta.page - 1)}
+                      onClick={() => setPage(meta.page - 1)}
                       disabled={meta.page === 1}
                       className="btn btn-ghost btn-sm px-3 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -143,7 +166,7 @@ export default function AdminProducts() {
                       return (
                         <button
                           key={pageNum}
-                          onClick={() => load(pageNum)}
+                          onClick={() => setPage(pageNum)}
                           className={`btn btn-sm px-2.5 ${
                             pageNum === meta.page
                               ? 'bg-brand-600 text-white'
@@ -155,7 +178,7 @@ export default function AdminProducts() {
                       )
                     })}
                     <button
-                      onClick={() => load(meta.page + 1)}
+                      onClick={() => setPage(meta.page + 1)}
                       disabled={meta.page === meta.pages}
                       className="btn btn-ghost btn-sm px-3 disabled:opacity-50 disabled:cursor-not-allowed"
                     >

@@ -55,7 +55,8 @@ export default function AdminProductForm() {
 
   const [catalog, setCatalog] = useState<AdminCatalog | null>(null)
   const [images, setImages] = useState<ProductImage[]>([])
-  const [busy, setBusy] = useState(isEdit)
+  const [loadedProductId, setLoadedProductId] = useState<string | null>(null)
+  const busy = isEdit && loadedProductId !== id
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
 
@@ -79,9 +80,10 @@ export default function AdminProductForm() {
 
   useEffect(() => {
     if (!isEdit || !id) return
-    setBusy(true)
+    let active = true
     adminApi.product(id)
       .then((p: Product) => {
+        if (!active) return
         setImages(p.images ?? [])
         reset({
           name: p.name,
@@ -102,8 +104,15 @@ export default function AdminProductForm() {
           })),
         })
       })
-      .catch(() => toast.error('Product not found'))
-      .finally(() => setBusy(false))
+      .catch(() => {
+        if (!active) return
+        toast.error('Product not found')
+        setLoadedProductId(id)
+      })
+      .then(() => {
+        if (active) setLoadedProductId(id)
+      })
+    return () => { active = false }
   }, [id, isEdit, reset])
 
   const onSubmit = async (data: ProductFormValues) => {

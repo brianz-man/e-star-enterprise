@@ -12,8 +12,7 @@ const BASE_URL =
 // PRODUCTION FIXED: Token Cache Variables
 // ---------------------------------------------------------
 let cachedToken: string | null = null;
-let tokenExpiryTime: number = 0; // Epoch timestamp in ms
-
+let tokenExpiryTime: number = 0; // Epoch timestamp in m
 // Dedupes concurrent token fetches. Node is single-threaded but not
 // single-request-at-a-time: if two checkouts land in the same tick while
 // the cache is empty/expired, both would otherwise see `cachedToken` as

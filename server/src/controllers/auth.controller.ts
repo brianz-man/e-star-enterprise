@@ -34,6 +34,7 @@ const hashToken = (raw: string) =>
 const signTokens = (userId: string, email: string, role: string) => {
   const accessToken = jwt.sign({ userId, email, role }, env.jwt.secret, {
     expiresIn: env.jwt.expiresIn,
+    algorithm: "HS256",
   } as jwt.SignOptions);
 
   // 64-byte random hex — client receives this; DB stores only the hash
@@ -147,7 +148,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
         data: { revoked: true },
       });
     }
-    res.clearCookie("refreshToken");
+    res.clearCookie("refreshToken", env.cookie);
     throw ApiError.unauthorized("Refresh token invalid or expired");
   }
 
@@ -190,7 +191,7 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
       });
   }
 
-  res.clearCookie("refreshToken");
+  res.clearCookie("refreshToken", env.cookie);
   res.json({ success: true, message: "Logged out" });
 });
 

@@ -7,21 +7,32 @@ import type { InventoryProduct } from '@/types'
 import toast from 'react-hot-toast'
 
 export default function AdminInventory() {
-  const [products, setProducts] = useState<InventoryProduct[]>([])
-  const [busy, setBusy] = useState(true)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [result, setResult] = useState<
+    | { key: number; status: 'success'; products: InventoryProduct[] }
+    | { key: number; status: 'error' }
+    | null
+  >(null)
+  const currentResult = result?.key === refreshKey ? result : null
+  const busy = currentResult === null
+  const products = currentResult?.status === 'success' ? currentResult.products : []
   const [editing, setEditing] = useState<string | null>(null)
   const [stockVal, setStockVal] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
 
-  const load = () => {
-    setBusy(true)
+  useEffect(() => {
+    let active = true
     adminApi.inventory()
-      .then(setProducts)
-      .catch(() => toast.error('Failed to load inventory'))
-      .finally(() => setBusy(false))
-  }
-
-  useEffect(load, [])
+      .then(products => {
+        if (active) setResult({ key: refreshKey, status: 'success', products })
+      })
+      .catch(() => {
+        if (!active) return
+        setResult({ key: refreshKey, status: 'error' })
+        toast.error('Failed to load inventory')
+      })
+    return () => { active = false }
+  }, [refreshKey])
 
   const startEdit = (p: InventoryProduct) => {
     setEditing(p.id)
@@ -36,7 +47,7 @@ export default function AdminInventory() {
       await adminApi.adjustStock(id, qty)
       toast.success('Stock updated')
       setEditing(null)
-      load()
+      setRefreshKey(key => key + 1)
     } catch {
       toast.error('Failed to update stock')
     } finally {
@@ -45,6 +56,14 @@ export default function AdminInventory() {
   }
 
   if (busy) return <div className="flex justify-center py-24"><Spinner size="lg" /></div>
+  if (currentResult?.status === 'error') {
+    return (
+      <div className="py-16 text-center">
+        <p className="text-sm text-gray-500">Inventory could not be loaded.</p>
+        <Button size="sm" variant="secondary" onClick={() => setRefreshKey(key => key + 1)}>Retry</Button>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">

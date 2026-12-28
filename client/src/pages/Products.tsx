@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams }  from 'react-router-dom'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { productsApi }  from '@/api/products'
@@ -18,16 +18,24 @@ const SORT_OPTS: { value: SortOption; label: string }[] = [
 
 export default function Products() {
   const [sp, setSp]      = useSearchParams()
-  const [items, setItems] = useState<Product[]>([])
-  const [total, setTotal] = useState(0)
-  const [pages, setPages] = useState(1)
-  const [busy,  setBusy]  = useState(true)
+  const [result, setResult] = useState<
+    | { key: string; status: 'success'; items: Product[]; total: number; pages: number }
+    | { key: string; status: 'error' }
+    | null
+  >(null)
+  const [retry, setRetry] = useState(0)
 
   const page   = Number(sp.get('page')   || 1)
   const search = sp.get('search')   || ''
   const brand  = sp.get('brand')    || ''
   const cat    = sp.get('category') || ''
   const sort   = (sp.get('sort') || 'newest') as SortOption
+  const requestKey = JSON.stringify([page, search, brand, cat, sort, retry])
+  const currentResult = result?.key === requestKey ? result : null
+  const busy = currentResult === null
+  const items = currentResult?.status === 'success' ? currentResult.items : []
+  const total = currentResult?.status === 'success' ? currentResult.total : 0
+  const pages = currentResult?.status === 'success' ? currentResult.pages : 1
 
   const setParam = (k: string, v: string) => {
     const n = new URLSearchParams(sp)
@@ -43,17 +51,29 @@ export default function Products() {
     setSp(n)
   }
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    try {
-      const r = await productsApi.list({ page, limit: 20, sort, search: search||undefined, brand: brand||undefined, category: cat||undefined })
-      setItems(r.data)
-      setTotal(r.meta?.total ?? 0)
-      setPages(r.meta?.pages ?? 1)
-    } catch {} finally { setBusy(false) }
-  }, [page, search, brand, cat, sort])
-
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let active = true
+    productsApi.list({
+      page,
+      limit: 20,
+      sort,
+      search: search || undefined,
+      brand: brand || undefined,
+      category: cat || undefined,
+    }).then(r => {
+      if (!active) return
+      setResult({
+        key: requestKey,
+        status: 'success',
+        items: r.data,
+        total: r.meta?.total ?? 0,
+        pages: r.meta?.pages ?? 1,
+      })
+    }).catch(() => {
+      if (active) setResult({ key: requestKey, status: 'error' })
+    })
+    return () => { active = false }
+  }, [requestKey, page, search, brand, cat, sort])
 
   const chips = [
     search && { k: 'search',   l: `"${search}"` },
@@ -121,7 +141,13 @@ export default function Products() {
 
           {busy
             ? <div className="flex justify-center py-24"><Spinner size="lg" /></div>
-            : items.length === 0
+            : currentResult?.status === 'error'
+              ? <Empty
+                  title="Could not load products"
+                  message="Check your connection and try again."
+                  action={<button onClick={() => setRetry(value => value + 1)} className="btn btn-secondary btn-sm">Retry</button>}
+                />
+              : items.length === 0
               ? <Empty title="No products found" message="Try different filters." action={<button onClick={() => setSp({})} className="btn btn-secondary btn-sm">Clear filters</button>} />
               : <>
                   <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">

@@ -12,26 +12,37 @@ import toast from 'react-hot-toast'
 const statusOptions: OrderStatus[] = ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED']
 
 export default function AdminDashboard() {
-  const [data, setData] = useState<Awaited<ReturnType<typeof adminApi.dashboard>> | null>(null)
-  const [busy, setBusy] = useState(true)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [result, setResult] = useState<
+    | { key: number; status: 'success'; data: Awaited<ReturnType<typeof adminApi.dashboard>> }
+    | { key: number; status: 'error' }
+    | null
+  >(null)
+  const currentResult = result?.key === refreshKey ? result : null
+  const busy = currentResult === null
+  const data = currentResult?.status === 'success' ? currentResult.data : null
   const [updating, setUpdating] = useState<string | null>(null)
 
-  const load = () => {
-    setBusy(true)
+  useEffect(() => {
+    let active = true
     adminApi.dashboard()
-      .then(setData)
-      .catch(() => toast.error('Failed to load dashboard'))
-      .finally(() => setBusy(false))
-  }
-
-  useEffect(load, [])
+      .then(data => {
+        if (active) setResult({ key: refreshKey, status: 'success', data })
+      })
+      .catch(() => {
+        if (!active) return
+        setResult({ key: refreshKey, status: 'error' })
+        toast.error('Failed to load dashboard')
+      })
+    return () => { active = false }
+  }, [refreshKey])
 
   const updateStatus = async (orderId: string, status: OrderStatus) => {
     setUpdating(orderId)
     try {
       await adminApi.updateOrderStatus(orderId, status)
       toast.success('Order status updated')
-      load()
+      setRefreshKey(key => key + 1)
     } catch {
       toast.error('Failed to update status')
     } finally {
@@ -40,6 +51,14 @@ export default function AdminDashboard() {
   }
 
   if (busy) return <div className="flex justify-center py-24"><Spinner size="lg" /></div>
+  if (currentResult?.status === 'error') {
+    return (
+      <div className="py-16 text-center">
+        <p className="text-sm text-gray-500">Dashboard data could not be loaded.</p>
+        <button onClick={() => setRefreshKey(key => key + 1)} className="btn btn-secondary btn-sm mt-4">Retry</button>
+      </div>
+    )
+  }
 
   const stats = data?.stats
   const cards = [

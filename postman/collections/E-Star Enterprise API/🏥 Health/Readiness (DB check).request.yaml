@@ -1,6 +1,0 @@
-$kind: http-request
-description: Returns 200 if DB is reachable, 503 if not.
-url: http://localhost:5000/ready
-method: GET
-settings: {}
-order: 2000
