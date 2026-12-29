@@ -2,9 +2,8 @@
 
 This repository deploys the React client to Vercel and the Express API to
 Render. The root `render.yaml` defines the API service and runs Prisma
-migrations before each deploy. The Render service needs a paid instance plan
-for its pre-deploy migration command. GitHub Actions runs the server tests and
-build plus the client lint and build on pushes and pull requests.
+migrations at startup before the API listens. GitHub Actions runs the server
+tests and build plus the client lint and build on pushes and pull requests.
 
 ## Vercel client
 
@@ -23,8 +22,13 @@ Create a Vercel project for this repository with:
 
 Create a Render Blueprint from the repository root and use `render.yaml`.
 It builds from `server`, generates Prisma Client, runs the server tests and
-build, applies migrations with `prisma migrate deploy`, starts with `npm start`,
-and checks `/health`.
+build, applies migrations with `prisma migrate deploy` at startup, starts the
+API, and checks `/health`.
+
+The startup migration avoids Render's paid pre-deploy command, but keep this
+service at one instance. A migration failure prevents the API from starting,
+and deploys are not zero-downtime. Before adding instances, switch to a
+pre-deploy migration strategy on a plan that supports it.
 
 Set these Blueprint values when prompted or in the Render service settings:
 
@@ -51,8 +55,8 @@ weak. Keep all secrets in provider settings; never commit `.env` files.
 
 1. Deploy the Vercel project once to obtain its public origin.
 2. Create the Render Blueprint and set `CLIENT_URL`, `API_BASE_URL`, and the
-   required database/provider values. The first Render deploy applies pending
-   Prisma migrations before starting the API.
+   required database/provider values. The API applies pending Prisma migrations
+   during startup before accepting requests.
 3. Set Vercel's `VITE_API_URL` to the live Render API URL and redeploy the
    client.
 4. Verify `/health` and `/ready`, then test sign-in, refresh cookies, and a
