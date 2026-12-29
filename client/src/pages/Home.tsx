@@ -4,6 +4,7 @@ import { ArrowRight, Search, Printer, Zap, Shield, Truck } from 'lucide-react'
 import { productsApi } from '@/api/products'
 import { ProductCard } from '@/components/product/ProductCard'
 import { Spinner }     from '@/components/common/Spinner'
+import { Empty }       from '@/components/common/Empty'
 import type { Product } from '@/types'
 
 const BRANDS = ['HP','Canon','Epson','Brother','Samsung']
@@ -17,15 +18,31 @@ const WHY = [
 export default function Home() {
   const [featured, setFeatured] = useState<Product[]>([])
   const [loading,  setLoading]  = useState(true)
+  const [featuredError, setFeaturedError] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [q, setQ]               = useState('')
   const nav = useNavigate()
 
   useEffect(() => {
+    let active = true
     productsApi.list({ featured: true, limit: 8 })
-      .then(r => setFeatured(r.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [])
+      .then(r => {
+        if (active) setFeatured(r.data)
+      })
+      .catch(() => {
+        if (active) setFeaturedError(true)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [retry])
+
+  const retryFeatured = () => {
+    setFeaturedError(false)
+    setLoading(true)
+    setRetry(value => value + 1)
+  }
 
   const search = (e: React.FormEvent) => {
     e.preventDefault()
@@ -103,7 +120,19 @@ export default function Home() {
           </div>
           {loading
             ? <div className="flex justify-center py-20"><Spinner size="lg" /></div>
-            : <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            : featuredError
+              ? <Empty
+                  title="Featured products are unavailable"
+                  message="We couldn't load the catalog. Check back soon or retry."
+                  action={<button onClick={retryFeatured} className="btn btn-secondary btn-sm">Retry</button>}
+                />
+              : featured.length === 0
+                ? <Empty
+                    title="No featured products yet"
+                    message="Browse the full catalog to find the right supplies for your printer."
+                    action={<Link to="/products" className="btn btn-secondary btn-sm">Browse products</Link>}
+                  />
+                : <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                 {featured.map(p => <ProductCard key={p.id} product={p} />)}
               </div>
           }

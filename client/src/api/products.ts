@@ -3,7 +3,12 @@ import type { Product, ApiList, ApiOk, ProductQuery } from '@/types'
 
 export const productsApi = {
   list: (params: ProductQuery = {}) =>
-    api.get<ApiList<Product>>('/products', { params }).then(r => r.data),
+    api.get<ApiList<Product>>('/products', { params }).then(r => {
+      if (!Array.isArray(r.data.data)) {
+        throw new Error('Invalid product list response')
+      }
+      return r.data
+    }),
 
   get: (slug: string) =>
     api.get<ApiOk<Product>>(`/products/${slug}`).then(r => r.data.data),
