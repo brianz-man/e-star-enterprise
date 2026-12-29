@@ -23,7 +23,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - run: npm ci --include=dev
+      - run: npm ci --include=dev --legacy-peer-deps
       - run: npm run prisma:generate
       - run: npm test
       - run: npm run build
@@ -41,6 +41,6 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: client/package-lock.json
-      - run: npm ci
+      - run: npm ci --legacy-peer-deps
       - run: npm run lint
       - run: npm run build
