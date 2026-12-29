@@ -163,6 +163,12 @@ export const initiateSTKPush = async (
   const { token, timestamp, password } = await stkAuth();
 
   const phone = params.phone;
+  const callbackUrl = new URL(
+    "/api/v1/payments/mpesa/callback",
+    env.mpesa.apiBaseUrl,
+  );
+  if (env.mpesa.callbackToken)
+    callbackUrl.searchParams.set("token", env.mpesa.callbackToken);
 
   let data: any;
   try {
@@ -177,7 +183,7 @@ export const initiateSTKPush = async (
         PartyA: phone,
         PartyB: env.mpesa.shortcode,
         PhoneNumber: phone,
-        CallBackURL: `${env.mpesa.apiBaseUrl}/api/v1/payments/mpesa/callback`,
+        CallBackURL: callbackUrl.toString(),
         AccountReference: params.orderNumber,
         TransactionDesc: `E-Star Order ${params.orderNumber}`,
       },

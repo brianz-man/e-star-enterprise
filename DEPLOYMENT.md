@@ -1,33 +1,62 @@
-# Deployment URLs
+# Deployment
 
-The client uses `/api/v1` by default, which works with the local Vite proxy. Set
-`VITE_API_URL` in the Vercel project before building the client to point it at
-the Render API:
+This repository deploys the React client to Vercel and the Express API to
+Render. The root `render.yaml` defines the API service and runs Prisma
+migrations before each deploy. The Render service needs a paid instance plan
+for its pre-deploy migration command. GitHub Actions runs the server tests and
+build plus the client lint and build on pushes and pull requests.
 
-```text
-VITE_API_URL=https://<your-render-service>.onrender.com/api/v1
-```
+## Vercel client
 
-In the Render service, set:
+Create a Vercel project for this repository with:
 
-```text
-NODE_ENV=production
-CLIENT_URL=https://<your-vercel-domain>.vercel.app
-API_BASE_URL=https://<your-render-service>.onrender.com
-COOKIE_SAME_SITE=none
-```
+- Root directory: `client`
+- Framework preset: Vite
+- Build command: `npm run lint && npm run build`
+- Output directory: `dist`
+- Production environment variable: `VITE_API_URL=https://<render-service>.onrender.com/api/v1`
 
-Use the exact public origins (scheme and hostname, no trailing slash) in
-`CLIENT_URL`; include additional trusted frontend domains as comma-separated
-origins. `API_BASE_URL` is used to form the M-Pesa callback URL, which must be
-reachable over HTTPS at
-`/api/v1/payments/mpesa/callback`.
+`client/vercel.json` rewrites client-side routes to the Vite entry point. Set
+`VITE_API_URL` to the Render API's public URL, including `/api/v1`.
 
-The production refresh cookie is secure and HTTP-only. `COOKIE_SAME_SITE=none`
-is needed when the browser calls the Render API directly from a Vercel domain.
-Keep `CLIENT_URL` restricted to trusted frontend origins. For local
-development, leave `VITE_API_URL` as `/api/v1` (or copy `client/.env.example`)
-so requests use the Vite proxy.
+## Render API
 
-Set secrets, database URLs, and payment-provider credentials in the hosting
-providers' environment-variable settings; do not commit `.env` files.
+Create a Render Blueprint from the repository root and use `render.yaml`.
+It builds from `server`, generates Prisma Client, runs the server tests and
+build, applies migrations with `prisma migrate deploy`, starts with `npm start`,
+and checks `/health`.
+
+Set these Blueprint values when prompted or in the Render service settings:
+
+- `CLIENT_URL`: exact Vercel origin, scheme and hostname only, no trailing slash.
+  Add other trusted frontend origins as comma-separated values.
+- `API_BASE_URL`: exact public Render origin, no trailing slash. This is used
+  for the HTTPS M-Pesa callback URL.
+- `DATABASE_URL`: production PostgreSQL connection string reachable by Render.
+- Cloudinary credentials: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`,
+  `CLOUDINARY_API_SECRET`.
+- Daraja credentials: `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`,
+  `MPESA_SHORTCODE`, `MPESA_PASSKEY`.
+
+The Blueprint generates distinct JWT secrets and an M-Pesa callback token.
+Keep `MPESA_ENV=sandbox` for initial validation. Switch it to `production` only
+after live Daraja credentials and the callback URL have been verified.
+`COOKIE_SAME_SITE=none` and secure HTTP-only cookies are configured for the
+cross-origin Vercel-to-Render setup.
+
+The API refuses to start in production if required credentials are missing or
+weak. Keep all secrets in provider settings; never commit `.env` files.
+
+## Deployment order
+
+1. Deploy the Vercel project once to obtain its public origin.
+2. Create the Render Blueprint and set `CLIENT_URL`, `API_BASE_URL`, and the
+   required database/provider values. The first Render deploy applies pending
+   Prisma migrations before starting the API.
+3. Set Vercel's `VITE_API_URL` to the live Render API URL and redeploy the
+   client.
+4. Verify `/health` and `/ready`, then test sign-in, refresh cookies, and a
+   sandbox M-Pesa callback before enabling live Daraja credentials.
+
+For local development, leave `VITE_API_URL` as `/api/v1` (or copy
+`client/.env.example`) so requests use the Vite proxy.
