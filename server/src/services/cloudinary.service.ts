@@ -1,4 +1,5 @@
 import { cloudinary } from "../config/cloudinary";
+import { env } from "../config/env";
 import { ApiError } from "../utils/ApiError";
 
 export interface UploadResult {
@@ -10,6 +11,13 @@ export const uploadProductImage = async (
   filePath: string,
   productSku: string,
 ): Promise<UploadResult> => {
+  if (!env.cloudinary.enabled) {
+    throw ApiError.serviceUnavailable(
+      "Image uploads are disabled until Cloudinary is configured",
+      "IMAGE_STORAGE_UNAVAILABLE",
+    );
+  }
+
   try {
     const result = await cloudinary.uploader.upload(filePath, {
       folder: `e-star/products/${productSku}`,
@@ -46,6 +54,13 @@ export const uploadProductImage = async (
 };
 
 export const deleteProductImage = async (publicId: string): Promise<void> => {
+  if (!env.cloudinary.enabled) {
+    throw ApiError.serviceUnavailable(
+      "Image deletion is disabled until Cloudinary is configured",
+      "IMAGE_STORAGE_UNAVAILABLE",
+    );
+  }
+
   try {
     const result = await cloudinary.uploader.destroy(publicId);
     if (result.result !== "ok")

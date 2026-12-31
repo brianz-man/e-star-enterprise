@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { optionalProviderConfig } from "./optionalProvider";
 dotenv.config();
 
 const required = (key: string): string => {
@@ -8,6 +9,17 @@ const required = (key: string): string => {
 };
 
 const isProduction = process.env.NODE_ENV === "production";
+const cloudinaryConfig = optionalProviderConfig("Cloudinary", [
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
+]);
+const mpesaConfig = optionalProviderConfig("M-Pesa", [
+  "MPESA_CONSUMER_KEY",
+  "MPESA_CONSUMER_SECRET",
+  "MPESA_SHORTCODE",
+  "MPESA_PASSKEY",
+]);
 
 const cookieSameSite = (): "strict" | "lax" | "none" => {
   const value = process.env.COOKIE_SAME_SITE || (isProduction ? "none" : "strict");
@@ -44,8 +56,9 @@ const assertProductionSecrets = (): void => {
 
 assertProductionSecrets();
 
-/** In production the callback token is mandatory and must be long enough to resist guessing. */
-const callbackToken = (): string => {
+/** In production, enabled M-Pesa callbacks require a strong shared token. */
+const callbackToken = (mpesaEnabled: boolean): string => {
+  if (!mpesaEnabled) return "";
   if (!isProduction) return process.env.MPESA_CALLBACK_TOKEN || "";
   const token = required("MPESA_CALLBACK_TOKEN");
   if (token.length < 24)
@@ -84,19 +97,23 @@ export const env = {
   ),
 
   cloudinary: {
-    cloudName: required("CLOUDINARY_CLOUD_NAME"),
-    apiKey: required("CLOUDINARY_API_KEY"),
-    apiSecret: required("CLOUDINARY_API_SECRET"),
+    enabled: cloudinaryConfig.enabled,
+    cloudName: cloudinaryConfig.values.CLOUDINARY_CLOUD_NAME,
+    apiKey: cloudinaryConfig.values.CLOUDINARY_API_KEY,
+    apiSecret: cloudinaryConfig.values.CLOUDINARY_API_SECRET,
   },
 
   mpesa: {
-    consumerKey: required("MPESA_CONSUMER_KEY"),
-    consumerSecret: required("MPESA_CONSUMER_SECRET"),
-    shortcode: required("MPESA_SHORTCODE"),
-    passkey: required("MPESA_PASSKEY"),
+    enabled: mpesaConfig.enabled,
+    consumerKey: mpesaConfig.values.MPESA_CONSUMER_KEY,
+    consumerSecret: mpesaConfig.values.MPESA_CONSUMER_SECRET,
+    shortcode: mpesaConfig.values.MPESA_SHORTCODE,
+    passkey: mpesaConfig.values.MPESA_PASSKEY,
     env: (process.env.MPESA_ENV || "sandbox") as "sandbox" | "production",
-    apiBaseUrl: required("API_BASE_URL"),
-    callbackToken: callbackToken(),
+    apiBaseUrl: mpesaConfig.enabled
+      ? required("API_BASE_URL")
+      : process.env.API_BASE_URL || "",
+    callbackToken: callbackToken(mpesaConfig.enabled),
     callbackIps: (process.env.MPESA_CALLBACK_IPS || "")
       .split(",")
       .map((ip) => ip.trim())

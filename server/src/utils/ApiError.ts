@@ -26,6 +26,9 @@ export class ApiError extends Error {
   static conflict(msg: string, code = "CONFLICT") {
     return new ApiError(409, msg, code);
   }
+  static serviceUnavailable(msg: string, code = "SERVICE_UNAVAILABLE") {
+    return new ApiError(503, msg, code);
+  }
   static internal(msg = "Internal server error") {
     return new ApiError(500, msg, "INTERNAL_ERROR");
   }

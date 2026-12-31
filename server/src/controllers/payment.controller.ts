@@ -4,7 +4,7 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/ApiError";
 import { Prisma } from "@prisma/client";
 import logger from "../utils/logger";
-import { initiateSTKPush, queryStkStatus } from "../services/mpesa.service";
+import { assertMpesaEnabled, initiateSTKPush } from "../services/mpesa.service";
 import { settleSuccessfulPayment } from "../services/payment.service";
 import { formatPhone } from "../utils/formatPhone";
 import { MpesaInitiateInput } from "../validators/order.validator";
@@ -20,6 +20,7 @@ const pendingError = () =>
 
 export const initiateMpesa = asyncHandler(
   async (req: Request, res: Response) => {
+    assertMpesaEnabled();
     const { orderId, phone } = req.body as MpesaInitiateInput;
 
     const order = await prisma.order.findFirst({

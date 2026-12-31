@@ -12,8 +12,6 @@ services:
         value: production
       - key: CLIENT_URL
         sync: false
-      - key: API_BASE_URL
-        sync: false
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
@@ -24,20 +22,6 @@ services:
         value: "12"
       - key: COOKIE_SAME_SITE
         value: none
-      - key: CLOUDINARY_CLOUD_NAME
-        sync: false
-      - key: CLOUDINARY_API_KEY
-        sync: false
-      - key: CLOUDINARY_API_SECRET
-        sync: false
-      - key: MPESA_CONSUMER_KEY
-        sync: false
-      - key: MPESA_CONSUMER_SECRET
-        sync: false
-      - key: MPESA_SHORTCODE
-        sync: false
-      - key: MPESA_PASSKEY
-        sync: false
       - key: MPESA_ENV
         value: sandbox
       - key: MPESA_CALLBACK_TOKEN
