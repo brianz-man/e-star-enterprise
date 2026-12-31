@@ -34,13 +34,16 @@ Set these Blueprint values when prompted or in the Render service settings:
 
 - `CLIENT_URL`: exact Vercel origin, scheme and hostname only, no trailing slash.
   Add other trusted frontend origins as comma-separated values.
-- `API_BASE_URL`: exact public Render origin, no trailing slash. This is used
-  for the HTTPS M-Pesa callback URL.
 - `DATABASE_URL`: production PostgreSQL connection string reachable by Render.
-- Cloudinary credentials: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`,
-  `CLOUDINARY_API_SECRET`.
-- Daraja credentials: `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`,
-  `MPESA_SHORTCODE`, `MPESA_PASSKEY`.
+- Cloudinary is optional. Set all of `CLOUDINARY_CLOUD_NAME`,
+  `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` to enable product image
+  uploads and deletion. If omitted, those operations return HTTP 503.
+- M-Pesa is optional. Set all of `MPESA_CONSUMER_KEY`,
+  `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, and `MPESA_PASSKEY`, plus
+  `API_BASE_URL` (the public Render origin, without a trailing slash), to
+  enable payment requests and callback reconciliation. If omitted, payment
+  initiation returns HTTP 503. Partial credential sets prevent the API from
+  starting so a typo cannot silently disable a configured integration.
 
 The Blueprint generates distinct JWT secrets and an M-Pesa callback token.
 Keep `MPESA_ENV=sandbox` for initial validation. Switch it to `production` only
@@ -48,19 +51,20 @@ after live Daraja credentials and the callback URL have been verified.
 `COOKIE_SAME_SITE=none` and secure HTTP-only cookies are configured for the
 cross-origin Vercel-to-Render setup.
 
-The API refuses to start in production if required credentials are missing or
-weak. Keep all secrets in provider settings; never commit `.env` files.
+The API refuses to start in production if required secrets are missing or weak.
+Keep all secrets in provider settings; never commit `.env` files.
 
 ## Deployment order
 
 1. Deploy the Vercel project once to obtain its public origin.
-2. Create the Render Blueprint and set `CLIENT_URL`, `API_BASE_URL`, and the
-   required database/provider values. The API applies pending Prisma migrations
+2. Create the Render Blueprint and set `CLIENT_URL` and the required database
+   values. Add the complete optional provider credentials only when enabling
+   image uploads or M-Pesa payments. The API applies pending Prisma migrations
    during startup before accepting requests.
 3. Set Vercel's `VITE_API_URL` to the live Render API URL and redeploy the
    client.
-4. Verify `/health` and `/ready`, then test sign-in, refresh cookies, and a
-   sandbox M-Pesa callback before enabling live Daraja credentials.
+4. Verify `/health` and `/ready`, then test sign-in and refresh cookies. If
+   M-Pesa is enabled, verify a sandbox callback before enabling live credentials.
 
 For local development, leave `VITE_API_URL` as `/api/v1` (or copy
 `client/.env.example`) so requests use the Vite proxy.

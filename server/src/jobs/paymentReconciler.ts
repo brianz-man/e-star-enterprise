@@ -13,6 +13,8 @@ const BATCH = 20;
 
 /** PENDING payments with no verdict yet: ask Daraja and settle or fail them. */
 const reconcilePendingPayments = async (): Promise<void> => {
+  if (!env.mpesa.enabled) return;
+
   const now = Date.now();
   const payments = await prisma.payment.findMany({
     where: {

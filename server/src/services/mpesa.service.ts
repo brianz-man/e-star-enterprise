@@ -2,6 +2,16 @@ import axios from "axios";
 import { format } from "date-fns";
 import { env } from "../config/env";
 import { chargeAmount } from "../utils/chargeAmount";
+import { ApiError } from "../utils/ApiError";
+
+export const assertMpesaEnabled = (): void => {
+  if (!env.mpesa.enabled) {
+    throw ApiError.serviceUnavailable(
+      "M-Pesa payments are disabled until provider credentials are configured",
+      "PAYMENT_PROVIDER_UNAVAILABLE",
+    );
+  }
+};
 
 const BASE_URL =
   env.mpesa.env === "production"
@@ -137,6 +147,8 @@ export type StkQueryOutcome = "PAID" | "NOT_PAID" | "UNKNOWN";
 export const queryStkStatus = async (
   checkoutRequestId: string,
 ): Promise<StkQueryOutcome> => {
+  assertMpesaEnabled();
+
   try {
     const { token, timestamp, password } = await stkAuth();
     const { data } = await daraja.post(
@@ -160,6 +172,7 @@ export const queryStkStatus = async (
 export const initiateSTKPush = async (
   params: STKPushParams,
 ): Promise<STKPushResult> => {
+  assertMpesaEnabled();
   const { token, timestamp, password } = await stkAuth();
 
   const phone = params.phone;
